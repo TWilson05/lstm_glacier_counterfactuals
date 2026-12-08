@@ -10,7 +10,7 @@ Official code repository and computational pipeline for:
 ## Citation
 
 **APA:**
-> Wilson, T. (2026). LSTM Glacier Counterfactuals Code (Version v1.0.0) [Computer software]. Zenodo. https://doi.org/10.5281/zenodo.24988374
+> Wilson, T. (2026). LSTM Glacier Counterfactuals Code (Version v1.1.0) [Computer software]. Zenodo. https://doi.org/10.5281/zenodo.24988374
 
 **BibTeX**
 ```bibtex
