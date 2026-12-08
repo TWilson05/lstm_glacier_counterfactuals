@@ -1,7 +1,7 @@
-# Learning Glacier Runoff from Streamflow: A Counterfactual Evaluation of Deep Hydrological Models
+# Can glacier runoff signals be recovered from streamflow? A counterfactual evaluation of deep hydrological models
 
 Official code repository and computational pipeline for:
-> **Learning Glacier Runoff from Streamflow: A Counterfactual Evaluation of Deep Hydrological Models**  
+> **Can glacier runoff signals be recovered from streamflow? A counterfactual evaluation of deep hydrological models**  
 > Tyler Wilson and Valentina Radić 
 > *Department of Earth, Ocean and Atmospheric Sciences, University of British Columbia*  
 > (Submitted 2026)  
@@ -10,18 +10,18 @@ Official code repository and computational pipeline for:
 ## Citation
 
 **APA:**
-> Wilson, T. (2026). LSTM Glacier Counterfactuals Code (Version v1.0.0) [Computer software]. Zenodo. https://doi.org/10.5281/zenodo.21879838
+> Wilson, T. (2026). LSTM Glacier Counterfactuals Code (Version v1.0.0) [Computer software]. Zenodo. https://doi.org/10.5281/zenodo.24988374
 
 **BibTeX**
 ```bibtex
 @misc{wilson_lstm_counterfactual_2026_zenodo,
   author = {Wilson, Tyler},
   title = {LSTM Glacier Counterfactuals Code},
-  month = aug,
+  month = dec,
   year = 2026,
   copyright = {Creative Commons Attribution 4.0 International},
   howpublished = {Zenodo},
-  doi = {https://doi.org/10.5281/zenodo.21879838}
+  doi = {https://doi.org/10.5281/zenodo.24988374}
   }
 ```
 
