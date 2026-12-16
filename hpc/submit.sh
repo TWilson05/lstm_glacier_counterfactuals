@@ -2,9 +2,9 @@
 set -e
 
 # Require the user to specify the experiment name
-if [ -z "$1" ]; then
+if [ -z "$1" ] || [ -z "$2" ]; then
     echo "Error: You must provide an experiment name and a model type!"
-    echo "Usage: ./submit.sh <experiment_name> <model_type>"
+    echo "Usage: ./submit.sh <experiment_name> <model_type> [none|traditional|counterfactual|both]"
     echo "Valid options: baseline, area, topographic, phase-split"
     echo "Valid models: ealstm, lstm"
     exit 1
@@ -12,6 +12,18 @@ fi
 
 EXP_NAME=$1
 MODEL_TYPE=$2
+MULTITASK=${3:-none}
+case "$MULTITASK" in
+    none) JOB_ARRAY="0-9%5" ;;
+    traditional|counterfactual|both)
+        if [ "$MODEL_TYPE" != "lstm" ]; then
+            echo "Multi-task training requires lstm."
+            exit 1
+        fi
+        JOB_ARRAY="0-3%4"
+        ;;
+    *) echo "Optional third argument: none, traditional, counterfactual, or both"; exit 1 ;;
+esac
 
 # 1. Load Secrets
 if [ -f "secrets.env" ]; then
@@ -31,10 +43,11 @@ if [ ! -d "logs" ]; then
 fi
 
 # 3. Submit to SLURM
-echo "Submitting 10-member ensemble job for experiment: $EXP_NAME and model: $MODEL_TYPE"
+echo "Submitting experiment: $EXP_NAME | model: $MODEL_TYPE | multi-task: $MULTITASK | array: $JOB_ARRAY"
 
 sbatch \
     --account=$ACCOUNT \
     --mail-user=$EMAIL \
-    --export=ALL,EXP_NAME=$EXP_NAME,MODEL_TYPE=$MODEL_TYPE \
+    --array="$JOB_ARRAY" \
+    --export=ALL,EXP_NAME=$EXP_NAME,MODEL_TYPE=$MODEL_TYPE,MULTITASK=$MULTITASK \
     hpc/job.sh

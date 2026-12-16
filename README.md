@@ -184,6 +184,113 @@ The `run_training.py` pipeline supports multiple architectures, loss functions, 
 
 ---
 
+## Multi-task streamflow and glacier training
+
+[run_training.py](./run_training.py) also supports glacier supervision with a standard
+LSTM. Existing commands remain streamflow-only by default, and existing checkpoint
+formats are unchanged. Multi-task runs use separate filenames.
+
+Run four station folds for each approach (eight models in total):
+
+```bash
+python run_training.py --exp_name topographic --model_type lstm --multitask both
+```
+
+Use `--multitask traditional` or `--multitask counterfactual` for four models of one
+approach. Add `--fold_id 0` to run one fold (IDs 0–3); omit `--member_id` for
+multi-task training. Both approaches use the same random station partition,
+controlled by `--fold_seed 42`. Each eligible glacier station is withheld from
+glacier training exactly once. All stations retain their training-period
+streamflow observations in every fold. Eligibility requires positive glacier area
+and at least two usable training-period observations in the selected months.
+
+The architectures are defined in [src/models.py](./src/models.py):
+
+- **Traditional:** a two-output dense layer predicts streamflow and `g(h)`. The
+  second output is interpreted as metres of water per day over glacier area, so
+  `glacier_area_km2 * g(h)` is glacier runoff in MCM/day. Multiplying by
+  `1000 / basin_area_km2` converts it to basin mm/day. Physical, unnormalized
+  glacier area gates the output, guaranteeing zero at non-glacierized stations.
+- **Counterfactual:** daily glacier runoff is the factual streamflow minus the
+  prediction after setting glacier cover to physical zero (then normalizing).
+  Both branches retain gradients and use the same dropout mask. All other
+  inputs remain identical. Predictions are signed; neither approach clips the
+  glacier signal to positive values or enforces glacier runoff ≤ streamflow.
+
+Training defaults:
+
+| Setting | Default | CLI option |
+| --- | --- | --- |
+| Streamflow batch | 512 station-days | `--batch_size` |
+| Glacier batch | 8 complete station-months | `--glacier_batch_size` |
+| Glacier months | August | `--glacier_months 8` |
+| Glacier loss weight | 1 | `--glacier_weight` |
+| Glacier loss interval | `floor(Q batches / glacier batches)` | `--glacier_every_k` |
+| Glacier variance floor | 0.000001 basin mm² | `--glacier_variance_floor` |
+| Model / fold seeds | 42 / 42 | `--seed` / `--fold_seed` |
+| Epochs / early-stop patience | 50 / 5 | `--epochs` / `--patience` |
+| Hidden size / learning rate | 256 / 0.001 | `--hidden_size` / `--learning_rate` |
+| Lookback / loader workers | 365 days / 4 | `--sequence_length` / `--num_workers` |
+
+Streamflow uses the existing modified NSE loss. Daily glacier predictions are
+summed over each complete calendar month **before** computing squared error.
+Glacier loss is the mean squared monthly error divided by that station's
+population variance of usable, selected-month targets in **1980–2005 only**.
+The small configurable variance floor handles constant observations. Missing
+daily input windows invalidate the entire glacier month; missing streamflow
+observations do not invalidate glacier supervision. As in the original model,
+the prediction for day `t` uses meteorological inputs `[t - lookback : t]`.
+
+Every kth streamflow update minimizes `Lq + lambda * Lg`; other updates minimize
+`Lq`. Each glacier batch is consumed once per epoch, including partial final
+batches. The default interval may leave streamflow-only updates at the end of
+the epoch. A manually supplied interval must fit all glacier batches into the
+epoch. Lambda is the weight on participating updates; there is no additional
+rescaling by k, so sparse scheduling reduces glacier influence over an epoch.
+
+Checkpoint selection uses `validation Lq + lambda * validation Lg`, with glacier
+validation restricted to the three training-station folds in 2006–2012. Held-out
+glacier stations never influence optimizer updates or checkpoint selection.
+Their training-year variances are used only to normalize their final evaluation.
+Final reports distinguish station holdout status from train/validation/test years;
+2013–2022 is the temporal test period.
+
+**Target interpretation:** the default target comes from
+[glacier_volume_change_1.csv](./data/processed/glacier_volume_change_1.csv), or a
+matching wide monthly CSV supplied with `--glacier_target_file`. Dates may be
+any day of their calendar month; duplicate months are rejected. The conversion is
+`target_mm = -mass_change_MCM * 1000 / basin_area_km2`, without clipping positive
+mass-balance months. August net mass loss is a proxy for glacier runoff, not a
+measurement of all glacier melt, rainfall and storage fluxes. The default local
+data has 87 eligible stations, giving holdouts of 22, 22, 22 and 21 stations.
+Random station folds also do not guarantee independence between nested or
+overlapping glacier catchments.
+
+Outputs are prefixed `<experiment>_lstm_<approach>_fold_<id>`:
+
+- [models/](./models) receives model weights and a manifest containing features,
+  normalization, seeds, station folds, loss settings and training variances.
+- [data/output/](./data/output) receives daily `*_streamflow.csv` and
+  `*_glacier_runoff.csv` (basin mm/day), plus `*_noglacier.csv` for the
+  counterfactual approach. Invalid input windows remain NaN.
+- `*_monthly_glacier.csv` contains observed/predicted monthly basin mm, station
+  holdout status and temporal split; `*_metrics.json` contains separate scores.
+- `*_history.csv` records task losses, glacier batch counts and the average
+  scheduled update objective. `--skip_full_predictions` skips the daily exports
+  while retaining monthly evaluation, useful for development runs.
+
+On Sockeye, the optional third argument selects multi-task training and changes
+the job array to four folds:
+
+```bash
+./hpc/submit.sh topographic lstm both
+# Example: a different lambda, with the same folds for both approaches
+GLACIER_WEIGHT=0.5 FOLD_SEED=42 ./hpc/submit.sh topographic lstm both
+```
+
+The default two-argument submission still launches the existing ten-member
+streamflow ensemble. Run the focused tests with `python -m unittest discover -s tests -v`.
+
 ## High Performance Compute Setup (UBC ARC Sockeye)
 To train the LSTM model, this project utilized UBC ARC Sockeye. The following steps can be followed to set up this project on Sockeye:
 

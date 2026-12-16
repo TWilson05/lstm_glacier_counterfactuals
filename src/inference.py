@@ -84,3 +84,46 @@ def predict_and_save_full_results(model, device, output_file, dynamic_cols, stat
     print(f"✅ Predictions saved to {output_file}")
     
     return df_results
+
+
+def predict_and_save_multitask_results(model, device, context, output_dir, name, batch_size=512):
+    """Write both daily tasks, retaining NaNs wherever inputs are incomplete."""
+    from pathlib import Path
+    from src.dataset import valid_daily_inputs
+
+    output_dir = Path(output_dir)
+    output_dir.mkdir(parents=True, exist_ok=True)
+    dates = context["dates"]
+    length = context["sequence_length"]
+    target_indices = np.flatnonzero((dates.year >= DATA_START_YEAR) &
+                                    (dates.year <= DATA_END_YEAR) &
+                                    (np.arange(len(dates)) >= length))
+    valid = valid_daily_inputs(context)
+    shape = (len(target_indices), len(context["stations"]))
+    q_results = np.full(shape, np.nan, dtype=np.float32)
+    g_results = np.full(shape, np.nan, dtype=np.float32)
+    model.eval()
+    with torch.no_grad():
+        for s, station in enumerate(tqdm(context["stations"], desc="Daily multi-task predictions")):
+            attrs = context["static_full"].loc[station]
+            positions = np.flatnonzero(valid[target_indices, s])
+            for offset in range(0, len(positions), batch_size):
+                batch_positions = positions[offset:offset+batch_size]
+                indices = target_indices[batch_positions]
+                n = len(indices)
+                dynamic = torch.as_tensor(np.stack([context["dyn"][t-length:t, s] for t in indices]),
+                                          dtype=torch.float32, device=device)
+                static = torch.as_tensor(context["stat"][s], dtype=torch.float32,
+                                         device=device).repeat(n, 1)
+                glacier_area = torch.full((n, 1), float(attrs.glacier_area_km2), device=device)
+                basin_area = torch.full((n, 1), float(attrs.basin_area_km2), device=device)
+                q, g = model.forward_tasks(dynamic, static, glacier_area, basin_area)
+                q_results[batch_positions, s] = q.cpu().numpy().ravel()
+                g_results[batch_positions, s] = g.cpu().numpy().ravel()
+    outputs = {"streamflow": q_results, "glacier_runoff": g_results}
+    if model.approach == "counterfactual":
+        outputs["noglacier"] = q_results - g_results
+    for label, values in outputs.items():
+        frame = pd.DataFrame(values, index=dates[target_indices], columns=context["stations"])
+        frame.index.name = "Date"
+        frame.to_csv(output_dir / f"{name}_{label}.csv")

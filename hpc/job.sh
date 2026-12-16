@@ -22,6 +22,8 @@
 
 # ---------------------------
 
+set -e
+
 # 1. Setup Environment
 echo "Setting up job environment on $(hostname)..."
 module purge
@@ -36,6 +38,12 @@ echo "CUDA Available: $(python -c 'import torch; print(torch.cuda.is_available()
 # 3. Run Training
 # We pass the experiment name and the SLURM array task ID to python
 echo "Starting Training Script for Experiment: $EXP_NAME | Member: $SLURM_ARRAY_TASK_ID"
-python -u run_training.py --exp_name $EXP_NAME --model_type $MODEL_TYPE --member_id $SLURM_ARRAY_TASK_ID
+if [ "${MULTITASK:-none}" = "none" ]; then
+    python -u run_training.py --exp_name "$EXP_NAME" --model_type "$MODEL_TYPE" --member_id "$SLURM_ARRAY_TASK_ID"
+else
+    python -u run_training.py --exp_name "$EXP_NAME" --model_type "$MODEL_TYPE" \
+        --multitask "$MULTITASK" --fold_id "$SLURM_ARRAY_TASK_ID" \
+        --glacier_weight "${GLACIER_WEIGHT:-1}" --fold_seed "${FOLD_SEED:-42}"
+fi
 
 echo "Job Finished."
